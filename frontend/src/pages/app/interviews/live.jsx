@@ -50,61 +50,46 @@ let _activeUtterance = null;
 //
 const PHASE = {
   IDLE: "idle",       // No audio activity
-  SPEAKING: "speaking",   // Sara TTS is playing
-  LISTENING: "listening",  // STT active, waiting for user to speak
-  REVIEWING: "reviewing",  // Speech detected, silence countdown running
+  SPEAKING: "speaking",   // Alex TTS is playing
+  LISTENING: "listening",  // STT active, waiting for candidate to speak
+  REVIEWING: "reviewing",  // Speech detected, candidate is speaking / silence timer active
   SUBMITTING: "submitting", // Answer sent, waiting for AI response
   COMPLETED: "completed",  // Interview finished
 };
 
 // ─── TTS helpers ──────────────────────────────────────────────────────────────
 
-// ─── Pre-warm Web Speech API Voices ──────────────────────────────────────────
-let _cachedFemaleVoice = null;
+// ─── Pre-warm Web Speech API Male Voices for Browser Fallback ────────────────
+let _cachedMaleVoice = null;
 
-function _loadFemaleVoice() {
-  if (!window.speechSynthesis) return null;
+function _loadMaleVoice() {
+  if (typeof window === "undefined" || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices() || [];
-  if (voices.length === 0) return _cachedFemaleVoice;
+  if (voices.length === 0) return _cachedMaleVoice;
 
-  const isMale = (v) => {
-    const n = (v.name || "").toLowerCase();
-    return (
-      n.includes("male") || n.includes("david") || n.includes("mark") ||
-      n.includes("george") || n.includes("alex") || n.includes("fred") ||
-      n.includes("guy") || n.includes("daniel") || n.includes("thomas") || n.includes("oliver")
-    );
-  };
+  const male =
+    voices.find(v => (v.name || "").toLowerCase().includes("male") && (v.lang || "").startsWith("en")) ||
+    voices.find(v => /david|daniel|alex|george|rishi|neel|aaron|guy|oliver|arthur/i.test(v.name || "") && (v.lang || "").startsWith("en")) ||
+    voices.find(v => (v.lang || "").startsWith("en-IN") || (v.lang || "").startsWith("en-GB") || (v.lang || "").startsWith("en-US")) ||
+    voices[0];
 
-  const female = voices.find(v =>
-    !isMale(v) && (v.lang || "").startsWith("en") &&
-    (v.name.toLowerCase().includes("female") ||
-     v.name.toLowerCase().includes("samantha") ||
-     v.name.toLowerCase().includes("zira") ||
-     v.name.toLowerCase().includes("victoria") ||
-     v.name.toLowerCase().includes("karen") ||
-     v.name.toLowerCase().includes("google us english") ||
-     v.name.toLowerCase().includes("natural") ||
-     v.name.toLowerCase().includes("siri"))
-  ) || voices.find(v => !isMale(v) && (v.lang || "").startsWith("en"));
-
-  if (female) _cachedFemaleVoice = female;
-  return _cachedFemaleVoice;
+  if (male) _cachedMaleVoice = male;
+  return _cachedMaleVoice;
 }
 
 if (typeof window !== "undefined" && window.speechSynthesis) {
-  _loadFemaleVoice();
+  _loadMaleVoice();
   window.speechSynthesis.onvoiceschanged = () => {
-    _loadFemaleVoice();
+    _loadMaleVoice();
   };
 }
 
-function speakText(text, { baseUrl, onStart, onEnd } = {}) {
+function speakText(text, { baseUrl, onStart, onEnd, onTimeUpdate } = {}) {
   // Kill any active audio first
   _stopAllAudio();
 
-  // Route to Sarvam Bulbul neural TTS engine with natural Indian conversational voice
-  const url = `${baseUrl}/interview/tts?text=${encodeURIComponent(text)}&voice=sara&pace=1.0&lang=en-IN`;
+  // Route to Sarvam Bulbul neural TTS engine with natural Indian conversational male voice
+  const url = `${baseUrl}/interview/tts?text=${encodeURIComponent(text)}&voice=alex&pace=1.0&lang=en-IN`;
   const audio = new Audio(url);
   _activeAudio = audio;
 
@@ -113,6 +98,13 @@ function speakText(text, { baseUrl, onStart, onEnd } = {}) {
   };
 
   audio.onplay = () => onStart?.();
+  if (onTimeUpdate) {
+    audio.ontimeupdate = () => {
+      if (audio.duration && audio.duration > 0) {
+        onTimeUpdate(audio.currentTime, audio.duration);
+      }
+    };
+  }
   audio.onended = () => { cleanup(); onEnd?.(); };
   audio.onerror = () => { cleanup(); _browserSpeak(text, { onStart, onEnd }); };
   audio.play().catch(() => { cleanup(); _browserSpeak(text, { onStart, onEnd }); });
@@ -125,13 +117,13 @@ function _browserSpeak(text, { onStart, onEnd } = {}) {
   const utter = new SpeechSynthesisUtterance(text);
   _activeUtterance = utter;
 
-  utter.rate = 0.95;
-  utter.pitch = 1.15; // Raised pitch ensures natural female tone even if OS voice fallback occurs
+  utter.rate = 1.0;
+  utter.pitch = 0.95; // Natural masculine pitch
   utter.volume = 1;
 
-  const femaleVoice = _loadFemaleVoice() || _cachedFemaleVoice;
-  if (femaleVoice) {
-    utter.voice = femaleVoice;
+  const maleVoice = _loadMaleVoice() || _cachedMaleVoice;
+  if (maleVoice) {
+    utter.voice = maleVoice;
   }
 
   utter.onstart = () => onStart?.();
@@ -170,19 +162,19 @@ function AIAvatar({ phase }) {
       <span className="absolute rounded-full bg-primary/10 transition-all duration-300"
         style={{ width: isSpeaking ? 165 : 145, height: isSpeaking ? 165 : 145 }} />
       {/* Avatar */}
-      <div className="relative z-10 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-primary via-orange-600 to-amber-600 text-4xl font-bold text-white shadow-[0_0_40px_rgba(255,101,0,0.35)]">
-        S
+      <div className="relative z-10 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-zinc-900 via-primary to-orange-600 text-4xl font-bold text-white shadow-[0_0_40px_rgba(255,101,0,0.35)] border border-primary/40">
+        A
       </div>
       {/* Status label */}
       <div className="absolute -bottom-8 flex items-center gap-1.5 text-xs font-medium">
         {isThinking ? (
-          <><Loader2 className="h-3 w-3 animate-spin text-amber-400" /><span className="text-amber-400">Processing…</span></>
+          <><Loader2 className="h-3 w-3 animate-spin text-amber-400" /><span className="text-amber-400">Alex is thinking…</span></>
         ) : isSpeaking ? (
-          <><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /><span className="text-primary">Sara is speaking</span></>
+          <><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /><span className="text-primary">Alex is speaking</span></>
         ) : phase === PHASE.LISTENING ? (
-          <><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /><span className="text-emerald-400">Listening…</span></>
+          <><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /><span className="text-emerald-400">Listening… speak naturally</span></>
         ) : phase === PHASE.REVIEWING ? (
-          <><span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" /><span className="text-amber-400">Got it…</span></>
+          <><span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" /><span className="text-amber-400">Listening…</span></>
         ) : (
           <span className="text-zinc-500">Ready</span>
         )}
@@ -197,7 +189,7 @@ function TranscriptMessage({ msg }) {
   return (
     <div className={`flex flex-col ${isAI ? "items-start" : "items-end"}`}>
       <div className="mb-1 flex items-center gap-2 text-[10px] text-muted-foreground">
-        <span className="font-semibold">{isAI ? "Sara" : "You"}</span>
+        <span className="font-semibold text-zinc-300">{isAI ? "Alex" : "You"}</span>
         <span className="font-mono">{msg.timestamp}</span>
         {msg.topic && !isAI && (
           <Badge variant="outline" className="h-4 px-1 text-[9px] font-mono border-zinc-700 text-zinc-500">
@@ -428,13 +420,13 @@ function LiveInterview() {
     clearSilence();
     if (interactionModeRef.current !== "auto") return;
 
-    const DURATION = 1500;
+    const DURATION = 1400; // 1.4s natural conversational pause
     const t0 = Date.now();
 
     countdownIntervalRef.current = setInterval(() => {
       const pct = Math.max(0, ((DURATION - (Date.now() - t0)) / DURATION) * 100);
       setCountdownPercent(pct);
-    }, 80);
+    }, 60);
 
     silenceTimerRef.current = setTimeout(() => {
       clearSilence();
@@ -503,14 +495,14 @@ function LiveInterview() {
     stopAllPrivacyAndAudio();
   }, [stopAllPrivacyAndAudio]);
 
-  // startSTT activates microphone capture and Sarvam Saaras AI audio buffer
+  // startSTT activates microphone capture and continuous speech recognition
   const startSTT = useCallback(() => {
     const phase = voicePhaseRef.current;
     if (isMutedRef.current) return;
     if (interactionModeRef.current === "keyboard") return;
     if (phase !== PHASE.LISTENING && phase !== PHASE.REVIEWING) return;
 
-    // Start microphone analyser & MediaRecorder for Sarvam Saaras AI STT
+    // Start microphone analyser & MediaRecorder buffer
     startAnalyser();
 
     // If browser supports native Web Speech, run concurrently for instant word preview
@@ -528,10 +520,12 @@ function LiveInterview() {
 
       rec.onend = () => {
         setInterimText("");
-        if (voicePhaseRef.current === PHASE.LISTENING) {
+        if (voicePhaseRef.current === PHASE.LISTENING || voicePhaseRef.current === PHASE.REVIEWING) {
           setTimeout(() => {
-            if (voicePhaseRef.current === PHASE.LISTENING) startSTTRef.current?.();
-          }, 300);
+            if (voicePhaseRef.current === PHASE.LISTENING || voicePhaseRef.current === PHASE.REVIEWING) {
+              startSTTRef.current?.();
+            }
+          }, 200);
         }
       };
 
@@ -559,15 +553,19 @@ function LiveInterview() {
           });
           setPhase(PHASE.REVIEWING);
           startSilenceTimer();
-        } else if (interim.trim() && voicePhaseRef.current === PHASE.LISTENING) {
-          setPhase(PHASE.REVIEWING);
+        } else if (interim.trim()) {
+          if (voicePhaseRef.current === PHASE.LISTENING) {
+            setPhase(PHASE.REVIEWING);
+          }
+          // Candidate speaking: clear silence timer to avoid cutting off mid-word
+          clearSilence();
         }
-        setInterimText(interim);
+        setInterimText(interim.trim());
       };
 
       try { rec.start(); } catch (e) { console.warn("SpeechRecognition start notice:", e); }
     }
-  }, [hasSttSupport, startAnalyser, startSilenceTimer, setPhase]);
+  }, [hasSttSupport, startAnalyser, startSilenceTimer, clearSilence, setPhase]);
 
   // Keep stable ref so callbacks (rec.onend, silence timer) always call the latest
   useEffect(() => { startSTTRef.current = startSTT; }, [startSTT]);
@@ -593,14 +591,14 @@ function LiveInterview() {
     });
   }, [stopSTT, clearSilence, setPhase]);
 
-  // ── Submit answer (with Sarvam Saaras AI Speech-to-Text) ──────────────────────
+  // ── Submit answer (Real-time conversation pipeline) ───────────────────────────
   const handleSubmit = useCallback(async (textParam) => {
     const sid = sessionIdRef.current;
     if (!sid) return;
 
     let textToSubmit = (typeof textParam === "string" ? textParam : textInputRef.current || "").trim();
 
-    // Check if we captured microphone audio to transcribe via Sarvam AI Saaras
+    // Check if we captured microphone audio
     let recordedBlob = null;
     if (mediaRecorderRef.current) {
       const mimeType = mediaRecorderRef.current.mimeType || "audio/webm";
@@ -615,11 +613,10 @@ function LiveInterview() {
     }
     audioChunksRef.current = [];
 
-    // If microphone captured audio, transcribe with Sarvam AI STT for supreme accuracy
-    if (recordedBlob && recordedBlob.size > 2000) {
+    // If native speech did not catch text, transcribe recorded blob via Sarvam STT
+    if (!textToSubmit && recordedBlob && recordedBlob.size > 2000) {
       setIsTranscribing(true);
       setPhase(PHASE.SUBMITTING);
-      setInterimText("Transcribing with Sarvam Saaras AI...");
       try {
         const formData = new FormData();
         const ext = (recordedBlob.type || "").includes("mp4") ? "mp4" : "webm";
@@ -672,7 +669,7 @@ function LiveInterview() {
   // Keep submit ref stable for the silence timer closure
   useEffect(() => { submitRef.current = handleSubmit; }, [handleSubmit]);
 
-  // ── Displayed Question Sync (Gemini Word-by-Word Typewriter Sync) ───────────
+  // ── Displayed Question Sync (Real-time Audio-Voice Cadence Sync) ───────────
   const [displayedPreamble, setDisplayedPreamble] = useState("");
   const [displayedQuestion, setDisplayedQuestion] = useState("");
   const typeStreamRef = useRef(null);
@@ -689,7 +686,7 @@ function LiveInterview() {
     const words = fullQuestion.split(" ");
     let idx = 0;
 
-    // Stream words at natural speech cadence (~240ms per word)
+    // Stream words at natural speech cadence (~220ms per word)
     typeStreamRef.current = setInterval(() => {
       idx++;
       setDisplayedQuestion(words.slice(0, idx).join(" "));
@@ -697,7 +694,18 @@ function LiveInterview() {
         clearInterval(typeStreamRef.current);
         typeStreamRef.current = null;
       }
-    }, 240);
+    }, 220);
+  }, []);
+
+  const syncWithAudioTime = useCallback((currentTime, duration, fullQuestion) => {
+    if (!fullQuestion || !duration || duration <= 0) return;
+    const words = fullQuestion.split(" ");
+    if (words.length === 0) return;
+
+    // Synchronize words exactly to voice audio playback timestamp
+    const ratio = Math.min(1, Math.max(0, currentTime / duration));
+    const targetIdx = Math.min(words.length, Math.ceil(ratio * words.length));
+    setDisplayedQuestion(words.slice(0, targetIdx).join(" "));
   }, []);
 
   const finishWordSync = useCallback((fullQuestion) => {
@@ -758,11 +766,14 @@ function LiveInterview() {
         setPhase(PHASE.SPEAKING);
         startWordSync(currentPreamble, currentQuestion);
       },
+      onTimeUpdate: (currentTime, duration) => {
+        syncWithAudioTime(currentTime, duration, currentQuestion);
+      },
       onEnd: () => {
         finishWordSync(currentQuestion);
         setPhase(PHASE.LISTENING);
         if (!isMutedRef.current && interactionModeRef.current !== "keyboard") {
-          setTimeout(() => startSTTRef.current?.(), 300);
+          setTimeout(() => startSTTRef.current?.(), 250);
         }
       },
     });
@@ -896,7 +907,7 @@ function LiveInterview() {
               {isStarting ? (
                 <div className="flex flex-col items-center gap-3 rounded-2xl border border-zinc-800/60 bg-zinc-900/40 px-6 py-8 text-center">
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                  <p className="text-sm text-zinc-400">Connecting to Sara, your AI interviewer…</p>
+                  <p className="text-sm text-zinc-400">Connecting to Alex, your AI interviewer…</p>
                 </div>
               ) : isCompleted ? (
                 <div className="flex flex-col items-center gap-3 rounded-2xl border border-emerald-800/40 bg-emerald-950/20 px-6 py-8 text-center">
@@ -913,7 +924,7 @@ function LiveInterview() {
                     </p>
                   )}
                   <div className="rounded-2xl border border-zinc-800/60 bg-zinc-900/50 px-6 py-5 backdrop-blur">
-                    <p className="text-[10px] uppercase tracking-wider text-primary font-semibold mb-2">Sara is asking</p>
+                    <p className="text-[10px] uppercase tracking-wider text-primary font-semibold mb-2">Alex is asking</p>
                     <p className="text-base text-zinc-100 leading-relaxed font-medium">
                       {displayedQuestion || currentQuestion || "Waiting for the next question…"}
                     </p>
@@ -931,16 +942,20 @@ function LiveInterview() {
             {(interimText || (voicePhase === PHASE.REVIEWING && textInput.trim())) && (
               <div className="w-full max-w-2xl rounded-xl border border-zinc-800/40 bg-zinc-900/40 px-4 py-3 space-y-2">
                 <div className="flex justify-between items-center">
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
-                    {interimText ? "You're saying…" : "Voice Answer Ready"}
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    {interimText ? "Listening to your answer…" : "Voice Answer Captured"}
                   </p>
                   {interactionMode === "auto" && textInput.trim() && !isSubmitting && (
                     <span className="text-[10px] text-amber-500 font-medium">
-                      Auto-sending in {((countdownPercent * 2.5) / 100).toFixed(1)}s
+                      Auto-sending in {((countdownPercent * 1.4) / 100).toFixed(1)}s
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-zinc-300 italic">{interimText || textInput}</p>
+                <p className="text-sm text-zinc-100 font-medium leading-relaxed">
+                  {[textInput.trim(), interimText.trim()].filter(Boolean).join(" ")}
+                  {interimText && <span className="inline-block w-1.5 h-3.5 ml-1 bg-primary animate-pulse align-middle" />}
+                </p>
                 {interactionMode === "auto" && textInput.trim() && !isSubmitting && (
                   <div className="h-1 w-full bg-zinc-800 rounded-full overflow-hidden">
                     <div className="h-full bg-gradient-to-r from-amber-600 to-primary transition-all duration-75"
@@ -1031,9 +1046,9 @@ function LiveInterview() {
                 setTtsEnabled(next);
                 ttsEnabledRef.current = next;
                 if (!next) _stopAllAudio();
-                toast(next ? "Sara's voice enabled" : "Sara's voice muted");
+                toast(next ? "Alex's voice enabled" : "Alex's voice muted");
               }}
-              title={ttsEnabled ? "Mute Sara's voice" : "Enable Sara's voice"}
+              title={ttsEnabled ? "Mute Alex's voice" : "Enable Alex's voice"}
               className="flex h-12 w-12 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white">
               {ttsEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
             </button>
@@ -1066,7 +1081,7 @@ function LiveInterview() {
           <div className="flex items-center gap-2 border-b border-zinc-900 px-4 py-3">
             <MessageSquare className="h-4 w-4 text-primary" />
             <p className="text-sm font-semibold text-zinc-100">Live Transcript</p>
-            <Badge variant="outline" className="ml-auto text-[10px] border-orange-500/30 text-orange-400 bg-orange-950/20 font-mono">Sarvam AI</Badge>
+            <Badge variant="outline" className="ml-auto text-[10px] border-emerald-500/30 text-emerald-400 bg-emerald-950/20 font-mono">Real-time Voice</Badge>
           </div>
 
           <div
@@ -1086,24 +1101,24 @@ function LiveInterview() {
 
             {transcript.map(msg => <TranscriptMessage key={msg.id} msg={msg} />)}
 
-            {/* Live interim preview */}
-            {interimText && (
+            {/* Live interim candidate preview in transcript */}
+            {(interimText || (voicePhase === PHASE.REVIEWING && textInput.trim())) && (
               <div className="flex flex-col items-end">
-                <div className="mb-1 text-[10px] text-muted-foreground font-semibold">You (live)</div>
-                <div className="max-w-[92%] rounded-2xl rounded-tr-sm bg-primary/30 border border-primary/20 px-3.5 py-2.5 text-sm text-zinc-200 italic">
-                  {interimText}…
+                <div className="mb-1 text-[10px] text-muted-foreground font-semibold flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  You (speaking live)
+                </div>
+                <div className="max-w-[92%] rounded-2xl rounded-tr-sm bg-primary/20 border border-primary/30 px-3.5 py-2.5 text-sm text-zinc-100 leading-relaxed">
+                  {[textInput.trim(), interimText.trim()].filter(Boolean).join(" ")}
+                  <span className="inline-block w-1.5 h-3 ml-1 bg-primary animate-pulse align-middle" />
                 </div>
               </div>
             )}
 
-            {/* AI thinking / Sarvam transcribing indicator */}
-            {isTranscribing ? (
-              <div className="flex items-center gap-2 text-xs text-orange-400 pl-1 animate-pulse">
-                <Loader2 className="h-3 w-3 animate-spin text-orange-400" /> Transcribing with Sarvam Saaras AI…
-              </div>
-            ) : isSubmitting ? (
-              <div className="flex items-center gap-2 text-xs text-zinc-500 pl-1">
-                <Loader2 className="h-3 w-3 animate-spin" /> Sara is thinking…
+            {/* AI thinking indicator */}
+            {isSubmitting ? (
+              <div className="flex items-center gap-2 text-xs text-zinc-400 pl-1">
+                <Loader2 className="h-3 w-3 animate-spin text-primary" /> Alex is thinking…
               </div>
             ) : null}
           </div>
@@ -1111,7 +1126,7 @@ function LiveInterview() {
           {!hasSttSupport && (
             <div className="flex items-start gap-2 border-t border-zinc-900 px-4 py-3 text-[11px] text-zinc-400">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
-              <span>Sarvam Saaras AI voice recording active. Speak into your microphone and pause to submit.</span>
+              <span>Microphone active. Speak clearly into your microphone and pause to submit.</span>
             </div>
           )}
         </aside>

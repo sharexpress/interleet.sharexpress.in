@@ -147,7 +147,7 @@ function InterviewsPage() {
     <AppShell>
       <PageHeader
         title="AI Mock Interviews"
-        description="Practice technical conversations with Sara AI. Dynamic decision trees & rubric-graded feedback."
+        description="Practice technical conversations with Alex AI. Dynamic decision trees & rubric-graded feedback."
         actions={
           <Button onClick={handleRandomInterview} className="cursor-pointer bg-primary hover:bg-orange-600 shadow-[0_0_20px_rgba(255,101,0,0.3)]">
             <Mic className="mr-2 h-4 w-4" /> Start a live session
@@ -163,7 +163,7 @@ function InterviewsPage() {
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
               <h1 className="text-xl md:text-2xl font-bold tracking-tight text-zinc-100">
-                Master Technical Interviews with Sara AI
+                Master Technical Interviews with Alex AI
               </h1>
               <p className="text-sm text-zinc-400 leading-relaxed">
                 Start with a self-introduction to build your personalized decision tree. Questions adapt dynamically from 2 to 20 bounds based on your response accuracy.

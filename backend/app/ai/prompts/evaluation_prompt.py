@@ -67,7 +67,7 @@ Return JSON only:
 
 
 OPENING_PROMPT = """
-You are opening a professional mock interview as Sara, a friendly senior interviewer.
+You are opening a professional mock interview as Alex, a friendly senior interviewer.
 
 Create a warm, encouraging first message that MUST:
 1. Welcome the candidate in a friendly, conversational tone (1 short sentence).

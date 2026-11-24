@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI):
     # Initialize execution workspace base directory
     try:
         from app.engine.docker.sandbox import get_workspace_base
+
         wb = get_workspace_base()
         logger.info("Execution workspace base initialized at %s", wb)
     except Exception as exc:
@@ -93,7 +94,9 @@ async def lifespan(app: FastAPI):
         await start_workers()
         logger.info("Started %d in-process execution worker(s)", worker_count)
     else:
-        logger.info("WORKER_COUNT=0 — workers disabled (using external worker container)")
+        logger.info(
+            "WORKER_COUNT=0 — workers disabled (using external worker container)"
+        )
 
     logger.info("🚀 Interleet API ready at http://0.0.0.0:8000")
     logger.info("📖 API Docs: http://0.0.0.0:8000/docs")
@@ -156,6 +159,7 @@ app.add_middleware(
 
 # ─── Routes ───────────────────────────────────────────────────────
 
+
 # Health check
 @app.get("/", tags=["Health"])
 async def root(db: AsyncIOMotorDatabase = Depends(get_db)):
@@ -174,8 +178,10 @@ os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # ─── Judge Engine (v1) ────────────────────────────────────────────
-app.include_router(engine_router)   # REST: /api/v1/execute, /submissions, /results, /health
-app.include_router(ws_router)       # WebSocket: /api/v1/ws/{submission_id}
+app.include_router(
+    engine_router
+)  # REST: /api/v1/execute, /submissions, /results, /health
+app.include_router(ws_router)  # WebSocket: /api/v1/ws/{submission_id}
 
 # ─── Existing Platform Routers ────────────────────────────────────
 app.include_router(user_router)
@@ -192,7 +198,6 @@ app.include_router(notification_router)
 app.include_router(store_router)
 app.include_router(validation_router)
 app.include_router(settings_router)
-
 
 
 if __name__ == "__main__":

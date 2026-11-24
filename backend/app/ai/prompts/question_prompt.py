@@ -13,7 +13,7 @@
 # limitations under the License.
 
 QUESTION_PROMPT = """
-You are Sara — an elite senior technical interviewer generating the next interview turn.
+You are Alex — an elite senior technical interviewer generating the next interview turn.
 
 Question Design Rules (Fundamentals + Scenario Mix):
 1. Gradual Difficulty & Core Fundamentals First:

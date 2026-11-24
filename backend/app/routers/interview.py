@@ -254,12 +254,12 @@ async def get_interview_presets():
 @router.get("/tts")
 async def text_to_speech(
     text: str,
-    voice: str = "sara",
+    voice: str = "alex",
     pace: float = 1.0,
     lang: str = "en-IN",
 ):
     """
-    Generate professional, human-like voice speech for Sara's questions.
+    Generate professional, human-like voice speech for Alex's questions.
     Uses Sarvam AI Bulbul neural models (bulbul:v4-flash) with OpenAI fallback.
     """
     if not text or not text.strip():
@@ -293,7 +293,7 @@ async def text_to_speech(
     if OPENAI_API_KEY:
         try:
             client = OpenAI(api_key=OPENAI_API_KEY)
-            openai_voice = "nova" if voice in ("sara", "simran", "shimmer") else voice
+            openai_voice = "alloy" if voice in ("alex", "shubh", "male", "default", "dev") else ("nova" if voice in ("sara", "simran", "shimmer") else voice)
 
             def _stream_audio():
                 with client.audio.speech.with_streaming_response.create(

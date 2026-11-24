@@ -111,7 +111,7 @@ def _build_question_prompt(state: InterviewState) -> str:
     history_lines: list[str] = []
     for idx, t in enumerate(turns):
         history_lines.append(f"Turn {idx + 1}:")
-        history_lines.append(f"  Sara: {t.get('question', '')}")
+        history_lines.append(f"  Alex: {t.get('question', '')}")
         history_lines.append(f"  Candidate: {t.get('answer', '')}")
         ev = t.get("evaluation") or {}
         if ev:

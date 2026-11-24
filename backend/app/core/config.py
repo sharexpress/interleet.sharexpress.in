@@ -68,7 +68,7 @@ DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
 # SARVAM AI (TTS & STT for AI Interviews)
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash")
-SARVAM_TTS_SPEAKER = os.getenv("SARVAM_TTS_SPEAKER", "simran_en_conversation")
+SARVAM_TTS_SPEAKER = os.getenv("SARVAM_TTS_SPEAKER", "shubh_enhi_companion")
 SARVAM_STT_MODEL = os.getenv("SARVAM_STT_MODEL", "saaras:v4")
 
 AI_PROVIDER = os.getenv("AI_PROVIDER", "groq")

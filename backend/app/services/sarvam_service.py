@@ -41,26 +41,28 @@ logger = logging.getLogger("interleet.sarvam")
 
 # Speaker aliases for easy matching from frontend voices
 SPEAKER_ALIASES: Dict[str, str] = {
-    # Female voices for Sara
-    "sara": "simran_en_conversation",
-    "simran": "simran_en_conversation",
-    "nova": "simran_en_conversation",
-    "shimmer": "simran_en_conversation",
-    "female": "simran_en_conversation",
-    "aparna": "aparna_en_edtech",
-    "edtech": "aparna_en_edtech",
-    "sophia": "sophia_en_conversational",
-    "ishita": "ishita_en_customer",
-    # Male voices
+    # Default Male interviewer voices (Alex / Shubh)
+    "alex": "shubh_enhi_companion",
     "shubh": "shubh_enhi_companion",
     "male": "shubh_enhi_companion",
+    "interviewer": "shubh_enhi_companion",
+    "default": "shubh_enhi_companion",
+    "dev": "dev_en_conversational",
+    "deven": "deven_en_conversation",
+    # Alternative voices
+    "sara": "simran_en_conversation",
+    "simran": "simran_en_conversation",
+    "female": "simran_en_conversation",
+    "aparna": "aparna_en_edtech",
+    "sophia": "sophia_en_conversational",
+    "ishita": "ishita_en_customer",
 }
 
 AVAILABLE_SPEAKERS: List[Dict[str, str]] = [
-    {"id": "simran_en_conversation", "name": "Sara (Natural Conversational)", "gender": "female", "lang": "en-IN"},
+    {"id": "shubh_enhi_companion", "name": "Alex / Shubh (Conversational Male)", "gender": "male", "lang": "en-IN"},
+    {"id": "dev_en_conversational", "name": "Dev (Conversational Male)", "gender": "male", "lang": "en-IN"},
+    {"id": "simran_en_conversation", "name": "Sara (Conversational Female)", "gender": "female", "lang": "en-IN"},
     {"id": "aparna_en_edtech", "name": "Aparna (Academic / Technical)", "gender": "female", "lang": "en-IN"},
-    {"id": "sophia_en_conversational", "name": "Sophia (Expressive English)", "gender": "female", "lang": "en-IN"},
-    {"id": "shubh_enhi_companion", "name": "Shubh (Conversational Male)", "gender": "male", "lang": "en-IN"},
 ]
 
 
@@ -75,13 +77,13 @@ class SarvamVoiceService:
         api_key: Optional[str] = None,
         tts_model: str = "bulbul:v4-flash",
         stt_model: str = "saaras:v4",
-        default_speaker: str = "simran_en_conversation",
+        default_speaker: str = "shubh_enhi_companion",
         default_lang: str = "en-IN",
     ):
         self.api_key = api_key or os.getenv("SARVAM_API_KEY", "")
         self.tts_model = tts_model or os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash")
         self.stt_model = stt_model or os.getenv("SARVAM_STT_MODEL", "saaras:v4")
-        self.default_speaker = default_speaker or os.getenv("SARVAM_TTS_SPEAKER", "simran_en_conversation")
+        self.default_speaker = default_speaker or os.getenv("SARVAM_TTS_SPEAKER", "shubh_enhi_companion")
         self.default_lang = default_lang
         # In-memory LRU-like audio cache: key -> bytes
         self._cache: Dict[str, bytes] = {}
