@@ -75,10 +75,9 @@ class AIClient:
 
         # Candidates for dynamic fallback
         candidates = [
-            ("groq", "llama-3.3-70b-versatile"),
-            ("groq", "llama-3.1-8b-instant"),
-            ("groq", "gemma2-9b-it"),
-            ("groq", "qwen-2.5-32b"),
+            ("groq", "openai/gpt-oss-120b"),
+            ("groq", "openai/gpt-oss-20b"),
+            ("groq", "qwen/qwen3.8-27b"),
             ("openai", "gpt-4o-mini"),
             ("anthropic", "claude-3-5-sonnet-20241022"),
             ("deepseek", "deepseek-chat"),

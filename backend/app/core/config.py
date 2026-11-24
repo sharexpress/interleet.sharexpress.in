@@ -72,9 +72,9 @@ SARVAM_TTS_SPEAKER = os.getenv("SARVAM_TTS_SPEAKER", "simran_en_conversation")
 SARVAM_STT_MODEL = os.getenv("SARVAM_STT_MODEL", "saaras:v4")
 
 AI_PROVIDER = os.getenv("AI_PROVIDER", "groq")
-AI_MODEL = os.getenv("AI_MODEL", "llama-3.3-70b-versatile")
-AI_FALLBACK_PROVIDER = os.getenv("AI_FALLBACK_PROVIDER", "")
-AI_FALLBACK_MODEL = os.getenv("AI_FALLBACK_MODEL", "")
+AI_MODEL = os.getenv("AI_MODEL", "openai/gpt-oss-120b")
+AI_FALLBACK_PROVIDER = os.getenv("AI_FALLBACK_PROVIDER", "groq")
+AI_FALLBACK_MODEL = os.getenv("AI_FALLBACK_MODEL", "openai/gpt-oss-20b")
 AI_REQUEST_TIMEOUT_SECONDS = float(os.getenv("AI_REQUEST_TIMEOUT_SECONDS", 30))
 AI_MAX_RETRIES = int(os.getenv("AI_MAX_RETRIES", 2))
 

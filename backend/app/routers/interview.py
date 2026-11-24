@@ -76,7 +76,7 @@ async def start_interview(payload: dict, user_auth=Depends(UserMiddleware.me)):
         import logging
         logging.getLogger("uvicorn.error").error(f"[Interview Start Error]: {exc}")
         err_msg = str(exc)
-        if "429" in err_msg or "Rate limit" in err_msg or "quota" in err_msg or "all ai providers" in err_msg.lower():
+        if "429" in err_msg or "Rate limit" in err_msg or "quota" in err_msg:
             raise HTTPException(
                 status_code=429,
                 detail="AI service is experiencing high traffic or temporary rate limits. Please try again in a few moments."
@@ -129,7 +129,7 @@ async def answer_question(payload: dict):
         import logging
         logging.getLogger("uvicorn.error").error(f"[Interview Answer Error]: {exc}")
         err_msg = str(exc)
-        if "429" in err_msg or "Rate limit" in err_msg or "quota" in err_msg or "all ai providers" in err_msg.lower():
+        if "429" in err_msg or "Rate limit" in err_msg or "quota" in err_msg:
             raise HTTPException(
                 status_code=429,
                 detail="AI service is experiencing high traffic or temporary rate limits. Please try again in a few moments."
