@@ -24,6 +24,7 @@ import {
   Send, Loader2, Volume2, VolumeX, AlertTriangle, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { API } from "@/api/api";
 import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import {
   startInterview,
@@ -102,7 +103,8 @@ function speakText(text, { baseUrl, onStart, onEnd } = {}) {
   // Kill any active audio first
   _stopAllAudio();
 
-  const url = `${baseUrl}/interview/tts?text=${encodeURIComponent(text)}&voice=shimmer`;
+  // Route to Sarvam Bulbul neural TTS engine with natural Indian conversational voice
+  const url = `${baseUrl}/interview/tts?text=${encodeURIComponent(text)}&voice=sara&pace=1.0&lang=en-IN`;
   const audio = new Audio(url);
   _activeAudio = audio;
 
@@ -282,6 +284,7 @@ function LiveInterview() {
   const [audioLevels, setAudioLevels] = useState([0, 0, 0, 0, 0]);
   const [interactionMode, setInteractionMode] = useState("auto"); // "auto" | "ptt" | "keyboard"
   const [hasSttSupport] = useState(() => !!SpeechRecognition);
+  const [isTranscribing, setIsTranscribing] = useState(false);
 
   // ── Stable refs mirroring state (safe inside event handler closures) ─────────
   const isMutedRef = useRef(false);
@@ -309,11 +312,13 @@ function LiveInterview() {
   const silenceTimerRef = useRef(null);
   const countdownIntervalRef = useRef(null);
 
-  // Audio analyser
+  // Audio analyser & Sarvam MediaRecorder
   const audioCtxRef = useRef(null);
   const audioStreamRef = useRef(null);
   const audioAnalyserRef = useRef(null);
   const audioAnimRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
   // Stable submit ref so silence timer always calls the latest version
   const submitRef = useRef(null);
@@ -336,34 +341,61 @@ function LiveInterview() {
       transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
   }, [transcript, interimText]);
 
-  // ── Audio level analyser ─────────────────────────────────────────────────────
+  // ── Audio level analyser & Sarvam MediaRecorder ──────────────────────────────
   const startAnalyser = useCallback(async () => {
-    if (audioCtxRef.current) return; // Already running
+    if (audioCtxRef.current && mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
+      let stream = audioStreamRef.current;
+      if (!stream || !stream.active) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioStreamRef.current = stream;
+      }
 
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      audioCtxRef.current = ctx;
+      // Initialize MediaRecorder for Sarvam Saaras AI Speech-to-Text
+      if (typeof window !== "undefined" && window.MediaRecorder && (!mediaRecorderRef.current || mediaRecorderRef.current.state === "inactive")) {
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : "";
+        try {
+          const rec = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+          audioChunksRef.current = [];
+          rec.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+          };
+          rec.start(250);
+          mediaRecorderRef.current = rec;
+        } catch (e) {
+          console.warn("MediaRecorder start error:", e);
+        }
+      }
 
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 32;
-      audioAnalyserRef.current = analyser;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      if (!audioCtxRef.current) {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        audioCtxRef.current = ctx;
 
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      const tick = () => {
-        if (!audioAnalyserRef.current) return;
-        analyser.getByteFrequencyData(data);
-        const step = Math.floor(data.length / 5) || 1;
-        setAudioLevels(
-          Array.from({ length: 5 }, (_, j) =>
-            Math.min(100, Math.floor(((data[j * step] || 0) / 200) * 100))
-          )
-        );
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 32;
+        audioAnalyserRef.current = analyser;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          if (!audioAnalyserRef.current) return;
+          analyser.getByteFrequencyData(data);
+          const step = Math.floor(data.length / 5) || 1;
+          setAudioLevels(
+            Array.from({ length: 5 }, (_, j) =>
+              Math.min(100, Math.floor(((data[j * step] || 0) / 200) * 100))
+            )
+          );
+          audioAnimRef.current = requestAnimationFrame(tick);
+        };
         audioAnimRef.current = requestAnimationFrame(tick);
-      };
-      audioAnimRef.current = requestAnimationFrame(tick);
+      }
     } catch (_) {
       // Mic permission already handled by setup page — silently skip
     }
@@ -371,6 +403,12 @@ function LiveInterview() {
 
   const stopAnalyser = useCallback(() => {
     if (audioAnimRef.current) { cancelAnimationFrame(audioAnimRef.current); audioAnimRef.current = null; }
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+    } catch (_) { }
+    mediaRecorderRef.current = null;
     audioStreamRef.current?.getTracks().forEach(t => t.stop());
     audioStreamRef.current = null;
     audioCtxRef.current?.close().catch(() => { });
@@ -401,7 +439,9 @@ function LiveInterview() {
     silenceTimerRef.current = setTimeout(() => {
       clearSilence();
       const text = textInputRef.current.trim();
-      if (text && submitRef.current) submitRef.current(text);
+      if ((text || (audioChunksRef.current && audioChunksRef.current.length > 0)) && submitRef.current) {
+        submitRef.current(text);
+      }
     }, DURATION);
   }, [clearSilence]);
 
@@ -419,7 +459,15 @@ function LiveInterview() {
       }
     } catch (_) { }
 
-    // 2. Stop microphone media stream tracks (Hardware mic release)
+    // 2. Stop MediaRecorder
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+    } catch (_) { }
+    mediaRecorderRef.current = null;
+
+    // 3. Stop microphone media stream tracks (Hardware mic release)
     try {
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((t) => {
@@ -455,76 +503,71 @@ function LiveInterview() {
     stopAllPrivacyAndAudio();
   }, [stopAllPrivacyAndAudio]);
 
-  // startSTT is defined as a callback that reads voicePhaseRef — the gate ensures
-  // it never starts unless the machine says LISTENING or REVIEWING.
+  // startSTT activates microphone capture and Sarvam Saaras AI audio buffer
   const startSTT = useCallback(() => {
     const phase = voicePhaseRef.current;
-    if (!hasSttSupport) return;
     if (isMutedRef.current) return;
     if (interactionModeRef.current === "keyboard") return;
     if (phase !== PHASE.LISTENING && phase !== PHASE.REVIEWING) return;
 
-    // Cleanly kill any previous instance — its onend won't restart because
-    // we're about to create a fresh one immediately after.
-    try { recognitionRef.current?.abort(); } catch (_) { }
+    // Start microphone analyser & MediaRecorder for Sarvam Saaras AI STT
+    startAnalyser();
 
-    const rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = "en-US";
-    rec.maxAlternatives = 1;
-    recognitionRef.current = rec;
+    // If browser supports native Web Speech, run concurrently for instant word preview
+    if (hasSttSupport) {
+      try { recognitionRef.current?.abort(); } catch (_) { }
 
-    rec.onstart = () => {
-      startAnalyser();
-    };
+      const rec = new SpeechRecognition();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-IN";
+      rec.maxAlternatives = 1;
+      recognitionRef.current = rec;
 
-    rec.onend = () => {
-      setInterimText("");
-      stopAnalyser();
-      // Only restart if we're genuinely still listening and nothing stopped us
-      if (voicePhaseRef.current === PHASE.LISTENING) {
-        setTimeout(() => {
-          if (voicePhaseRef.current === PHASE.LISTENING) startSTTRef.current?.();
-        }, 300);
-      }
-    };
+      rec.onstart = () => {};
 
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed")
-        toast.error("Microphone blocked. Please allow microphone access in your browser settings.");
-      if (e.error !== "aborted" && e.error !== "no-speech")
-        console.warn("STT error:", e.error);
-      setInterimText("");
-      stopAnalyser();
-    };
+      rec.onend = () => {
+        setInterimText("");
+        if (voicePhaseRef.current === PHASE.LISTENING) {
+          setTimeout(() => {
+            if (voicePhaseRef.current === PHASE.LISTENING) startSTTRef.current?.();
+          }, 300);
+        }
+      };
 
-    rec.onresult = (e) => {
-      let interim = "";
-      let final = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) final += e.results[i][0].transcript;
-        else interim += e.results[i][0].transcript;
-      }
+      rec.onerror = (e) => {
+        if (e.error === "not-allowed")
+          toast.error("Microphone blocked. Please allow microphone access in your browser settings.");
+        if (e.error !== "aborted" && e.error !== "no-speech")
+          console.warn("Browser SpeechRecognition notice:", e.error);
+        setInterimText("");
+      };
 
-      if (final.trim()) {
-        // Append final speech to text box and start the silence countdown
-        setTextInput(prev => {
-          const next = prev.trim() ? `${prev.trim()} ${final.trim()}` : final.trim();
-          textInputRef.current = next;
-          return next;
-        });
-        setPhase(PHASE.REVIEWING);
-        startSilenceTimer();
-      } else if (interim.trim() && voicePhaseRef.current === PHASE.LISTENING) {
-        // Show interim text without changing phase yet
-        setPhase(PHASE.REVIEWING);
-      }
-      setInterimText(interim);
-    };
+      rec.onresult = (e) => {
+        let interim = "";
+        let final = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) final += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
 
-    try { rec.start(); } catch (e) { console.warn("STT start failed:", e); }
-  }, [hasSttSupport, startAnalyser, stopAnalyser, startSilenceTimer, setPhase]);
+        if (final.trim()) {
+          setTextInput(prev => {
+            const next = prev.trim() ? `${prev.trim()} ${final.trim()}` : final.trim();
+            textInputRef.current = next;
+            return next;
+          });
+          setPhase(PHASE.REVIEWING);
+          startSilenceTimer();
+        } else if (interim.trim() && voicePhaseRef.current === PHASE.LISTENING) {
+          setPhase(PHASE.REVIEWING);
+        }
+        setInterimText(interim);
+      };
+
+      try { rec.start(); } catch (e) { console.warn("SpeechRecognition start notice:", e); }
+    }
+  }, [hasSttSupport, startAnalyser, startSilenceTimer, setPhase]);
 
   // Keep stable ref so callbacks (rec.onend, silence timer) always call the latest
   useEffect(() => { startSTTRef.current = startSTT; }, [startSTT]);
@@ -550,10 +593,59 @@ function LiveInterview() {
     });
   }, [stopSTT, clearSilence, setPhase]);
 
-  // ── Submit answer ─────────────────────────────────────────────────────────────
-  const handleSubmit = useCallback((text) => {
+  // ── Submit answer (with Sarvam Saaras AI Speech-to-Text) ──────────────────────
+  const handleSubmit = useCallback(async (textParam) => {
     const sid = sessionIdRef.current;
-    if (!text?.trim() || !sid) return;
+    if (!sid) return;
+
+    let textToSubmit = (typeof textParam === "string" ? textParam : textInputRef.current || "").trim();
+
+    // Check if we captured microphone audio to transcribe via Sarvam AI Saaras
+    let recordedBlob = null;
+    if (mediaRecorderRef.current) {
+      const mimeType = mediaRecorderRef.current.mimeType || "audio/webm";
+      try {
+        if (mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+      } catch (_) { }
+      if (audioChunksRef.current && audioChunksRef.current.length > 0) {
+        recordedBlob = new Blob(audioChunksRef.current, { type: mimeType });
+      }
+    }
+    audioChunksRef.current = [];
+
+    // If microphone captured audio, transcribe with Sarvam AI STT for supreme accuracy
+    if (recordedBlob && recordedBlob.size > 2000) {
+      setIsTranscribing(true);
+      setPhase(PHASE.SUBMITTING);
+      setInterimText("Transcribing with Sarvam Saaras AI...");
+      try {
+        const formData = new FormData();
+        const ext = (recordedBlob.type || "").includes("mp4") ? "mp4" : "webm";
+        formData.append("file", recordedBlob, `candidate_voice.${ext}`);
+        formData.append("language_code", "en-IN");
+
+        const res = await API.post("/interview/stt", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+
+        const sarvamTranscript = res.data?.transcript?.trim();
+        if (sarvamTranscript) {
+          textToSubmit = sarvamTranscript;
+        }
+      } catch (sttErr) {
+        console.warn("[Sarvam STT fallback]", sttErr);
+      } finally {
+        setIsTranscribing(false);
+      }
+    }
+
+    if (!textToSubmit) {
+      setPhase(PHASE.LISTENING);
+      setInterimText("");
+      return;
+    }
 
     stopSTT();
     _stopAllAudio();
@@ -567,12 +659,12 @@ function LiveInterview() {
 
     dispatch(appendTranscript({
       from: "you",
-      text: text.trim(),
+      text: textToSubmit,
       topic: currentTopicRef.current,
     }));
     dispatch(submitAnswer({
       sessionId: sid,
-      answer: text.trim(),
+      answer: textToSubmit,
       topic: currentTopicRef.current,
     }));
   }, [dispatch, stopSTT, clearSilence, setPhase]);
@@ -777,6 +869,10 @@ function LiveInterview() {
           <Badge variant="outline" className="hidden md:flex text-[10px] border-zinc-800 text-zinc-400 font-mono">
             Q{questionsAskedCount || 1} (Bound: {minQuestions || 2}-{maxQuestions || 20})
           </Badge>
+          <Badge variant="outline" className="hidden lg:flex text-[10px] border-orange-500/30 bg-orange-950/20 text-orange-400 font-mono gap-1.5 items-center">
+            <span className="h-1.5 w-1.5 rounded-full bg-orange-400 animate-pulse" />
+            <span>Sarvam AI Engine</span>
+          </Badge>
           <Badge variant="outline" className="gap-1.5 text-emerald-400 border-emerald-800/40 bg-emerald-950/20">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Live
           </Badge>
@@ -970,7 +1066,7 @@ function LiveInterview() {
           <div className="flex items-center gap-2 border-b border-zinc-900 px-4 py-3">
             <MessageSquare className="h-4 w-4 text-primary" />
             <p className="text-sm font-semibold text-zinc-100">Live Transcript</p>
-            <Badge variant="outline" className="ml-auto text-[10px] border-zinc-800 text-zinc-500">Auto</Badge>
+            <Badge variant="outline" className="ml-auto text-[10px] border-orange-500/30 text-orange-400 bg-orange-950/20 font-mono">Sarvam AI</Badge>
           </div>
 
           <div
@@ -1000,18 +1096,22 @@ function LiveInterview() {
               </div>
             )}
 
-            {/* AI thinking indicator */}
-            {isSubmitting && (
+            {/* AI thinking / Sarvam transcribing indicator */}
+            {isTranscribing ? (
+              <div className="flex items-center gap-2 text-xs text-orange-400 pl-1 animate-pulse">
+                <Loader2 className="h-3 w-3 animate-spin text-orange-400" /> Transcribing with Sarvam Saaras AI…
+              </div>
+            ) : isSubmitting ? (
               <div className="flex items-center gap-2 text-xs text-zinc-500 pl-1">
                 <Loader2 className="h-3 w-3 animate-spin" /> Sara is thinking…
               </div>
-            )}
+            ) : null}
           </div>
 
           {!hasSttSupport && (
-            <div className="flex items-start gap-2 border-t border-zinc-900 px-4 py-3 text-[11px] text-amber-500/80">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-              <span>Speech recognition not supported in this browser. Use the text input below.</span>
+            <div className="flex items-start gap-2 border-t border-zinc-900 px-4 py-3 text-[11px] text-zinc-400">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
+              <span>Sarvam Saaras AI voice recording active. Speak into your microphone and pause to submit.</span>
             </div>
           )}
         </aside>

@@ -12,3 +12,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""
+Voice module exports for Interleet AI Interview audio pipeline.
+Powered by Sarvam AI Bulbul neural speech engine.
+"""
+
+from app.services.sarvam_service import (
+    AVAILABLE_SPEAKERS,
+    SPEAKER_ALIASES,
+    SarvamVoiceService,
+    get_sarvam_service,
+)
+
+__all__ = [
+    "SarvamVoiceService",
+    "get_sarvam_service",
+    "AVAILABLE_SPEAKERS",
+    "SPEAKER_ALIASES",
+]

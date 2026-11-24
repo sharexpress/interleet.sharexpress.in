@@ -25,6 +25,8 @@ Route order:
   GET   /reports/recent    ← must be before /{session_id}
   GET   /presets           ← must be before /{session_id}
   GET   /tts               ← must be before /{session_id}
+  POST  /stt               ← must be before /{session_id}
+  GET   /voice/config      ← must be before /{session_id}
   GET   /{session_id}
   GET   /{session_id}/report
   WS    /ws/{session_id}
@@ -33,7 +35,7 @@ import io
 import json
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from openai import OpenAI
 
@@ -41,7 +43,14 @@ from app.ai.graph.interview_graph import build_initial_state, run_interview_grap
 from app.ai.services.report_repository import InterviewReportRepository
 from app.ai.services.report_service import InterviewReportService
 from app.ai.services.session_service import SessionService
-from app.core.config import OPENAI_API_KEY
+from app.core.config import (
+    OPENAI_API_KEY,
+    SARVAM_API_KEY,
+    SARVAM_TTS_SPEAKER,
+    SARVAM_TTS_MODEL,
+    SARVAM_STT_MODEL,
+)
+from app.services.sarvam_service import get_sarvam_service, AVAILABLE_SPEAKERS
 from app.middleware.user import Middleware as UserMiddleware
 
 router = APIRouter(prefix="/interview", tags=["Interview"])
@@ -243,40 +252,130 @@ async def get_interview_presets():
 # ─── GET /tts  (MUST be before /{session_id}) ────────────────────────────────
 
 @router.get("/tts")
-async def text_to_speech(text: str, voice: str = "nova"):
-    """Generate professional, human-like voice speech for Sara's questions."""
-    if not OPENAI_API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="OpenAI API key is not configured. Add OPENAI_API_KEY to .env",
-        )
+async def text_to_speech(
+    text: str,
+    voice: str = "sara",
+    pace: float = 1.0,
+    lang: str = "en-IN",
+):
+    """
+    Generate professional, human-like voice speech for Sara's questions.
+    Uses Sarvam AI Bulbul neural models (bulbul:v4-flash) with OpenAI fallback.
+    """
     if not text or not text.strip():
         raise HTTPException(status_code=400, detail="text parameter is required")
 
-    try:
-        client = OpenAI(api_key=OPENAI_API_KEY)
+    sarvam = get_sarvam_service()
+    if sarvam.is_configured():
+        try:
+            audio_bytes = await sarvam.synthesize_speech(
+                text=text,
+                speaker=voice,
+                target_language_code=lang,
+                pace=pace,
+            )
+            return StreamingResponse(
+                io.BytesIO(audio_bytes),
+                media_type="audio/mpeg",
+                headers={
+                    "Cache-Control": "public, max-age=86400",  # Cache TTS for 24h
+                    "Content-Disposition": "inline",
+                    "X-Audio-Engine": "sarvam-bulbul-v4-flash",
+                },
+            )
+        except Exception as exc:
+            import logging
+            logging.getLogger("uvicorn.error").error(f"[Sarvam TTS Error]: {exc}")
+            if not OPENAI_API_KEY:
+                raise HTTPException(status_code=500, detail=f"Sarvam TTS failed: {exc}")
 
-        def _stream_audio():
-            with client.audio.speech.with_streaming_response.create(
-                model="tts-1",
-                voice=voice,
-                input=text.strip(),
-            ) as response:
-                for chunk in response.iter_bytes(chunk_size=4096):
-                    yield chunk
+    # Fallback to OpenAI if Sarvam is unconfigured or failed
+    if OPENAI_API_KEY:
+        try:
+            client = OpenAI(api_key=OPENAI_API_KEY)
+            openai_voice = "nova" if voice in ("sara", "simran", "shimmer") else voice
 
-        return StreamingResponse(
-            _stream_audio(),
-            media_type="audio/mpeg",
-            headers={
-                "Cache-Control": "public, max-age=86400",  # Cache TTS for 24h
-                "Content-Disposition": "inline",
-            },
+            def _stream_audio():
+                with client.audio.speech.with_streaming_response.create(
+                    model="tts-1",
+                    voice=openai_voice,
+                    input=text.strip(),
+                ) as response:
+                    for chunk in response.iter_bytes(chunk_size=4096):
+                        yield chunk
+
+            return StreamingResponse(
+                _stream_audio(),
+                media_type="audio/mpeg",
+                headers={
+                    "Cache-Control": "public, max-age=86400",
+                    "Content-Disposition": "inline",
+                    "X-Audio-Engine": "openai-tts-1",
+                },
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    raise HTTPException(
+        status_code=500,
+        detail="Audio TTS engine is not configured. Add SARVAM_API_KEY to .env",
+    )
+
+
+# ─── POST /stt  (MUST be before /{session_id}) ───────────────────────────────
+
+@router.post("/stt")
+async def speech_to_text(
+    file: UploadFile = File(...),
+    language_code: str = "en-IN",
+):
+    """
+    Transcribe audio from candidate's microphone using Sarvam Saaras AI (STT).
+    Accepts webm, wav, mp3, ogg, mp4 audio recordings from browser MediaRecorder.
+    """
+    sarvam = get_sarvam_service()
+    if not sarvam.is_configured():
+        raise HTTPException(
+            status_code=500,
+            detail="Sarvam AI STT is not configured. Add SARVAM_API_KEY to .env",
         )
+
+    try:
+        audio_bytes = await file.read()
+        if not audio_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
+
+        res = await sarvam.transcribe_audio(
+            audio_bytes=audio_bytes,
+            filename=file.filename or "recording.webm",
+            content_type=file.content_type or "audio/webm",
+            language_code=language_code,
+        )
+        return res
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        import logging
+        logging.getLogger("uvicorn.error").error(f"[Sarvam STT Error]: {exc}")
+        raise HTTPException(status_code=500, detail=f"Sarvam STT processing failed: {exc}")
+
+
+# ─── GET /voice/config  (MUST be before /{session_id}) ───────────────────────
+
+@router.get("/voice/config")
+async def get_voice_config():
+    """Returns voice engine capabilities, active provider, and available speaker models."""
+    sarvam = get_sarvam_service()
+    return {
+        "provider": "sarvam" if sarvam.is_configured() else ("openai" if OPENAI_API_KEY else "none"),
+        "tts_model": SARVAM_TTS_MODEL,
+        "stt_model": SARVAM_STT_MODEL,
+        "default_speaker": SARVAM_TTS_SPEAKER,
+        "speakers": AVAILABLE_SPEAKERS,
+        "stt_enabled": sarvam.is_configured(),
+    }
 
 
 # ─── GET /{session_id}  (wildcard — MUST be after all static GET routes) ─────
