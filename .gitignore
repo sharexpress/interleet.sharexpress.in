@@ -73,11 +73,15 @@ app/core/security/public.pem
 Thumbs.db
 Desktop.ini
 # =========================
-# Temporary Files
+# Temporary Files & Scratch
 # =========================
 tmp/
 temp/
 *.tmp
+scratch/
+backend/scratch/
+qa_audit_report.json
+sent_emails.txt
 # =========================
 # Package Managers
 # =========================

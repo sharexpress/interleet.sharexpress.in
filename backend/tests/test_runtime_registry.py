@@ -20,9 +20,11 @@ def test_bundled_runtime_metadata_is_complete():
 
     assert {runtime["id"] for runtime in runtimes} == {
         "algorithm",
-        "frontend",
-        "devops",
+        "api",
         "compose",
+        "database",
+        "devops",
+        "frontend",
     }
     for runtime in runtimes:
         assert runtime["executionMode"]

@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://interleet.sharexpress.in/">
-  <img src="https://github.com/UnboundSB/interleet.sharexpress.in/blob/main/frontend/src/assets/logo.png?raw=true" height="160" alt="InterLeet logo"/>
+  <img src="https://github.com/sharexpress/interleet.sharexpress.in/blob/main/frontend/src/assets/logo.png?raw=true" height="160" alt="InterLeet logo"/>
 </a>
 
 ### *AI-Powered Interview Preparation & Coding Challenge Platform*
@@ -515,7 +515,7 @@ REDIS_PORT                       # Redis port (optional)
 ### 1️⃣ Clone Repository
 
 ```bash
-git clone https://github.com/UnboundSB/interleet.sharexpress.in.git
+git clone https://github.com/sharexpress/interleet.sharexpress.in.git
 cd interleet.sharexpress.in
 ```
 
@@ -1290,7 +1290,7 @@ limitations under the License.
 |----------|------|
 | **Live Product** | [interleet.sharexpress.in](https://interleet.sharexpress.in/) |
 | **API Docs** | `http://localhost:8000/docs` (local dev) |
-| **GitHub** | [UnboundSB/interleet.sharexpress.in](https://github.com/UnboundSB/interleet.sharexpress.in) |
+| **GitHub** | [sharexpress/interleet.sharexpress.in](https://github.com/sharexpress/interleet.sharexpress.in) |
 | **Issue Tracker** | GitHub Issues |
 
 <div align="center">
@@ -1340,7 +1340,7 @@ limitations under the License.
 
 <br/>
 
-<img src="https://img.shields.io/badge/Last%20Updated-June%202024-000000?style=for-the-badge&labelColor=E55B04&logoColor=white"/>
+<img src="https://img.shields.io/badge/Last%20Updated-2026-000000?style=for-the-badge&labelColor=E55B04&logoColor=white"/>
 <img src="https://img.shields.io/badge/Status-🟢_Live_in_Production-000000?style=for-the-badge&labelColor=E55B04&logoColor=white"/>
 <img src="https://img.shields.io/badge/Maintained%20By-InterLeet%20Team-000000?style=for-the-badge&labelColor=E55B04&logoColor=white"/>
 
